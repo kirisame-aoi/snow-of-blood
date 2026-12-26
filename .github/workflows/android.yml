@@ -1,4 +1,4 @@
-          if-no-files-found: error
+
 name: Snow of Blood Android Build
 
 on:
@@ -14,7 +14,6 @@ jobs:
   build-android:
     name: Build Android APK
     runs-on: ubuntu-latest
-
     container:
       image: barichello/godot-ci:4.3
 
@@ -28,14 +27,14 @@ jobs:
           mkdir -p game build/android
           unzip -q SnowOfBlood_Godot_Android_0.1.0.zip -d game
 
-          PROJECT_FILE=$(find game -name project.godot -print -quit)
+          PROJECT_FILE="$(find game -name project.godot -print -quit)"
 
           if [ -z "$PROJECT_FILE" ]; then
             echo "ERROR: project.godot not found"
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+          PROJECT_DIR="$(dirname "$PROJECT_FILE")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Check Godot environment
@@ -48,14 +47,12 @@ jobs:
       - name: Import project
         shell: bash
         run: |
-          godot --headless --editor \
-            --path "$PROJECT_DIR" \
-            --import
+          godot --headless --editor --path "$PROJECT_DIR" --import
 
       - name: Export Android APK
         shell: bash
         run: |
-          PRESET=$(sed -n '/^\[preset\.0\]/,/^\[preset\./s/^name="\([^"]*\)"/\1/p' "$PROJECT_DIR/export_presets.cfg" | head -n 1)
+          PRESET="$(sed -n '/^\[preset\.0\]/,/^\[preset\./s/^name="\([^"]*\)"/\1/p' "$PROJECT_DIR/export_presets.cfg" | head -n 1)"
 
           if [ -z "$PRESET" ]; then
             echo "ERROR: Android export preset not found"
@@ -64,7 +61,6 @@ jobs:
           fi
 
           echo "Using export preset: $PRESET"
-
           mkdir -p build/android
 
           godot --headless --path "$PROJECT_DIR" \
