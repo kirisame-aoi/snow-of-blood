@@ -1,0 +1,73 @@
+
+name: Snow of Blood Android Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract Godot project
+        shell: bash
+        run: |
+          mkdir -p game build/android
+          unzip -q SnowOfBlood_Godot_Android_0.1.0.zip -d game
+
+          PROJECT_FILE=$(find game -name project.godot -print -quit)
+          if [ -z "$PROJECT_FILE" ]; then
+            echo "ERROR: project.godot not found"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROJECT_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Check Godot and Android templates
+        shell: bash
+        run: |
+          godot --version
+          ls -la "$PROJECT_DIR"
+          mkdir -p ~/.local/share/godot/export_templates
+          ls ~/.local/share/godot/export_templates
+
+      - name: Import project
+        shell: bash
+        run: |
+          godot --headless --editor --path "$PROJECT_DIR" --import
+
+      - name: Export Android APK
+        shell: bash
+        run: |
+          PRESET=$(python3 -c '
+          import re
+          p = open("'"$PROJECT_DIR"'/export_presets.cfg", encoding="utf-8").read()
+          m = re.search(r"\[preset\.0\][\s\S]*?name=\"([^\"]+)\"", p)
+          if not m:
+              raise SystemExit("Android export preset not found")
+          print(m.group(1))
+          ')
+          echo "Using export preset: $PRESET"
+          godot --headless --path "$PROJECT_DIR" \
+            --export-debug "$PRESET" \
+            build/android/SnowOfBlood.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SnowOfBlood-Android-APK
+          path: build/android/SnowOfBlood.apk
+          if-no-files-found: error
