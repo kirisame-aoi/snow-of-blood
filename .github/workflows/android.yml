@@ -49,21 +49,27 @@ jobs:
         run: |
           godot --headless --editor --path "$PROJECT_DIR" --import
 
+      
       - name: Export Android APK
         shell: bash
         run: |
-          PRESET=$(python3 -c '
-          import re
-          p = open("'"$PROJECT_DIR"'/export_presets.cfg", encoding="utf-8").read()
-          m = re.search(r"\[preset\.0\][\s\S]*?name=\"([^\"]+)\"", p)
-          if not m:
-              raise SystemExit("Android export preset not found")
-          print(m.group(1))
-          ')
+          PRESET=$(sed -n '/^\[preset\.0\]/,/^\[preset\./s/^name="\([^"]*\)"/\1/p' "$PROJECT_DIR/export_presets.cfg" | head -n 1)
+
+          if [ -z "$PRESET" ]; then
+            echo "ERROR: Android export preset not found"
+            cat "$PROJECT_DIR/export_presets.cfg"
+            exit 1
+          fi
+
           echo "Using export preset: $PRESET"
+
+          mkdir -p build/android
+
           godot --headless --path "$PROJECT_DIR" \
             --export-debug "$PRESET" \
             build/android/SnowOfBlood.apk
+
+        shell:
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
