@@ -14,18 +14,120 @@ jobs:
   build-android:
     name: Build Android APK
     runs-on: ubuntu-latest
-    container:
-      image: barichello/godot-ci:4.3
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          yes | sdkmanager --licenses
+
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-34" \
+            "build-tools;34.0.0" \
+            "ndk;23.2.8568313" \
+            "cmake;3.10.2.4988404"
+
+      - name: Install Godot 4.3
+        shell: bash
+        run: |
+          mkdir -p "$HOME/godot"
+          cd "$HOME/godot"
+
+          wget -q \
+            https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip \
+            -O godot.zip
+
+          unzip -q godot.zip
+
+          GODOT_BIN="$(find . -maxdepth 2 -type f -name 'Godot_v4.3*' -print -quit)"
+
+          if [ -z "$GODOT_BIN" ]; then
+            echo "ERROR: Godot executable not found"
+            exit 1
+          fi
+
+          chmod +x "$GODOT_BIN"
+          echo "GODOT_BIN=$PWD/$GODOT_BIN" >> "$GITHUB_ENV"
+
+      - name: Install Godot Android export templates
+        shell: bash
+        run: |
+          mkdir -p "$HOME/godot/templates"
+          cd "$HOME/godot/templates"
+
+          wget -q \
+            https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz \
+            -O templates.tpz
+
+          mkdir -p extracted
+          unzip -q templates.tpz -d extracted
+
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.3.stable"
+          mkdir -p "$TEMPLATE_DIR"
+
+          cp -r extracted/templates/. "$TEMPLATE_DIR/"
+
+          test -f "$TEMPLATE_DIR/android_debug.apk"
+          test -f "$TEMPLATE_DIR/android_release.apk"
+          test -f "$TEMPLATE_DIR/android_source.zip"
+
+          echo "Godot Android templates installed."
+
+      - name: Prepare Android debug keystore
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.android"
+
+          keytool -genkeypair \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -keypass android \
+            -alias androiddebugkey \
+            -dname "CN=Android Debug,O=Android,C=US" \
+            -validity 10000 \
+            -keyalg RSA \
+            -keysize 2048
+
+      - name: Configure Godot Android settings
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.config/godot"
+
+          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+          java -version
+          echo "ANDROID_HOME=$ANDROID_HOME"
+
       - name: Extract Godot project
         shell: bash
         run: |
           mkdir -p game build/android
-          unzip -q SnowOfBlood_Godot_Android_0.1.0.zip -d game
+
+          unzip -q \
+            SnowOfBlood_Godot_Android_0.1.0.zip \
+            -d game
 
           PROJECT_FILE="$(find game -name project.godot -print -quit)"
 
@@ -37,17 +139,14 @@ jobs:
           PROJECT_DIR="$(dirname "$PROJECT_FILE")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Check Godot environment
-        shell: bash
-        run: |
-          godot --version
-          echo "Project directory: $PROJECT_DIR"
-          ls -la "$PROJECT_DIR"
+          echo "Found project: $PROJECT_DIR"
 
       - name: Import project
         shell: bash
         run: |
-          godot --headless --editor --path "$PROJECT_DIR" --import
+          "$GODOT_BIN" --headless --editor \
+            --path "$PROJECT_DIR" \
+            --import
 
       - name: Export Android APK
         shell: bash
@@ -60,12 +159,16 @@ jobs:
             exit 1
           fi
 
-          echo "Using export preset: $PRESET"
+          echo "Using preset: $PRESET"
+
           mkdir -p build/android
 
-          godot --headless --path "$PROJECT_DIR" \
+          "$GODOT_BIN" --headless \
+            --path "$PROJECT_DIR" \
             --export-debug "$PRESET" \
-            build/android/SnowOfBlood.apk
+            "$GITHUB_WORKSPACE/build/android/SnowOfBlood.apk"
+
+          test -f build/android/SnowOfBlood.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -73,3 +176,4 @@ jobs:
           name: SnowOfBlood-Android-APK
           path: build/android/SnowOfBlood.apk
           if-no-files-found: error
+          retention-days: 14
