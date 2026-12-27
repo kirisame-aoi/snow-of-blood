@@ -23,11 +23,13 @@
         <div class="bars"><div>HP <i><em id="hpbar"></em></i></div><div>SP <i><em id="spbar"></em></i></div></div>
       </div>
       <div class="crosshair">＋</div>
+      <div class="hint">拖动场景旋转视角 · 方向键移动</div>
       <div class="touch-pad" aria-label="移动控制">
-        <button data-move="forward">▲</button>
+        <button data-move="forward" aria-label="前进">▲</button>
         <div><button data-move="left">◀</button><button data-move="back">▼</button><button data-move="right">▶</button></div>
       </div>
       <button id="interact" class="interact">调查 / 对话</button>
+      <div id="toast" class="toast"></div>
       <button id="menu-open" class="menu-open">☰</button>
     </main>
     <section id="dialogue" class="dialogue hidden">
